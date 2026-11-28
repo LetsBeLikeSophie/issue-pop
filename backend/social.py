@@ -5,10 +5,10 @@
   (08:00  Threads  — 이슈팝 카드 + TOP5 글 + 플레이스토어 링크: 기본으로 꺼짐)
   08:00  Instagram 피드 — 카드(캡션 링크는 눌리지 않아서 "프로필 링크"로 안내)
   08:00  Instagram 스토리 — 같은 카드 9:16  (12:10 릴스는 기본으로 꺼짐)
-  수요일 10:00 Ripe Weekly 홍보 생성 → 12:10 한국어, 23:00 영어(인스타 피드 + Threads, ripe_promo.py)
+  수요일 09:00 묶음 메일 한 통(Ripe Weekly 12:10 한국어·23:00 영어, 데일리컷 18:00, 앱 에피소드 21:00)
   20:00  개발 일지 생성(devlog.py: 공개 저장소 커밋) → 미리보기 메일
   21:00  Threads 게임 개발 일지(화면 위주: 게임 저장소 social/에 새 캡처가 있는 날만, 전→후 이미지 + 짧은 글)
-         일요일엔 대신 앱 에피소드 한 장(새 앱=메모 / 앱 이야기=한 줄 임팩트 / 바이브 코딩=숫자) → 인스타 피드 + Threads
+         (앱 에피소드는 수요일 묶음: 새 앱=메모 / 앱 이야기=한 줄 임팩트 / 바이브 코딩=숫자 → 인스타 피드 + Threads)
 승인이 필요한 동안(SOCIAL_REQUIRE_APPROVAL=1, 기본값)은 승인된 날만 게시한다(이슈팝·개발 일지 따로 승인). 게시 시각이 지난 뒤
 승인하면 다음 확인 주기(1분)에 바로 올라가되, 너무 늦으면(SOCIAL_LATE_LIMIT_MINUTES) 그 채널은 건너뛴다.
 
@@ -32,7 +32,7 @@ SOCIAL_MEDIA_DIR/<날짜>-<무작위>/ 에 저장하고 GET /social/media/<그 �
   SOCIAL_CHANNELS             기본 전부(CHANNELS) — 일부만 켤 때 쉼표로
   SOCIAL_LATE_LIMIT_MINUTES   기본 180
   SOCIAL_DEVLOG=0             개발 일지 끔(기본 켬). 저장소 빼기·모델 등은 devlog.py 참고
-  SOCIAL_EPISODE_WEEKDAY      주간 에피소드 요일(월=0 … 일=6, 기본 6)
+  (앱 에피소드·데일리컷 홍보는 Ripe Weekly와 같은 수요일 묶음 — SOCIAL_PROMO_WEEKDAY)
   SOCIAL_PROMO=0              Ripe Weekly 홍보 끔(기본 켬). SOCIAL_PROMO_WEEKDAY 기본 2(수요일), ripe_promo.py 참고
   ANTHROPIC_KEY_SOCIAL        개발 일지 글쓰기용 Claude 키(없으면 커밋 제목으로 만든 기본 글)
   IG_USER_ID, IG_ACCESS_TOKEN, THREADS_USER_ID, THREADS_ACCESS_TOKEN
@@ -61,28 +61,34 @@ ISSUEPOP_CHANNELS = ("threads", "ig_feed", "ig_story", "ig_reel")
 DEVLOG_CHANNELS = ("devlog_threads",)                  # 매일(게임 커밋 있는 날만) Threads 게임 개발 일지
 EPISODE_CHANNELS = ("episode_ig", "episode_threads")   # 주 1회 "이번 주 만든 것"
 PROMO_CHANNELS = ("promo_ko_ig", "promo_ko_threads", "promo_en_ig", "promo_en_threads")  # 주 1회 Ripe Weekly 홍보
-CHANNELS = ISSUEPOP_CHANNELS + DEVLOG_CHANNELS + EPISODE_CHANNELS + PROMO_CHANNELS
+DAILYCUT_CHANNELS = ("dailycut_ig", "dailycut_threads")  # 주 1회 데일리컷 홍보
+# 수요일 묶음(2026-11-29 사용자 결정): Ripe Weekly + 데일리컷 + 앱 에피소드를 09:00 메일 한 통으로 승인 → 그날 시각별로 게시
+WEEKLY_CHANNELS = PROMO_CHANNELS + DAILYCUT_CHANNELS + EPISODE_CHANNELS
+CHANNELS = ISSUEPOP_CHANNELS + DEVLOG_CHANNELS + EPISODE_CHANNELS + PROMO_CHANNELS + DAILYCUT_CHANNELS
 CHANNEL_LABELS = {"threads": "Threads", "ig_feed": "Instagram 피드", "ig_story": "Instagram 스토리",
                   "ig_reel": "Instagram 릴스",
                   "devlog_threads": "Threads 게임 개발 일지", "episode_ig": "Instagram 피드(앱 에피소드)",
                   "episode_threads": "Threads 앱 에피소드",
                   "promo_ko_ig": "Instagram Ripe Weekly(한국어)", "promo_ko_threads": "Threads Ripe Weekly(한국어)",
-                  "promo_en_ig": "Instagram Ripe Weekly(영어)", "promo_en_threads": "Threads Ripe Weekly(영어)"}
+                  "promo_en_ig": "Instagram Ripe Weekly(영어)", "promo_en_threads": "Threads Ripe Weekly(영어)",
+                  "dailycut_ig": "Instagram 데일리컷", "dailycut_threads": "Threads 데일리컷"}
 PLAY_URL = "https://play.google.com/store/apps/details?id=com.issuepop.issue_pop"
 # 이슈팝은 매일 08:00 인스타 피드 + 스토리만(2026-11-27 사용자 결정). Threads는 게임 개발 일지(화면 바뀐 날)와
 # 주간 앱 에피소드용. 이슈팝 Threads·릴스는 기본으로 끔 — SOCIAL_CHANNELS에 넣으면 다시 켜짐
 DEFAULT_OFF = ("ig_reel", "threads")
 DEFAULT_TIMES = ("preview=07:00,threads=08:00,ig_feed=08:00,ig_story=08:00,ig_reel=12:10,"
-                 "devlog_preview=20:00,devlog_threads=21:00,episode_ig=21:00,episode_threads=21:00,"
-                 # Ripe Weekly 홍보(수요일): 한국어는 점심, 영어는 23:00 = 미국 동부 아침 9시
-                 "promo_preview=10:00,promo_ko_ig=12:10,promo_ko_threads=12:10,promo_en_ig=23:00,promo_en_threads=23:00")
+                 "devlog_preview=20:00,devlog_threads=21:00,"
+                 # 수요일 묶음: 09:00 메일 → Ripe 한국어 점심, 데일리컷 18:00, 앱 에피소드 21:00,
+                 # Ripe 영어 23:00 = 미국 동부 아침 9시
+                 "promo_preview=09:00,promo_ko_ig=12:10,promo_ko_threads=12:10,dailycut_ig=18:00,dailycut_threads=18:00,"
+                 "episode_ig=21:00,episode_threads=21:00,promo_en_ig=23:00,promo_en_threads=23:00")
 MAX_ATTEMPTS = 3
 GEN_RETRY_MINUTES = 15  # 생성(렌더·GitHub·Claude)이 실패하면 이만큼 쉬었다 다시, 3번까지
 TOKEN_REFRESH_AFTER_DAYS = 45  # 장기 토큰은 60일 — 넉넉히 앞서 갱신
 KEY_RE = re.compile(r"^(?:devlog-|promo-)?\d{4}-\d{2}-\d{2}$")  # 승인 단위: 이슈팝은 날짜, 개발 일지는 devlog-날짜
 DIR_RE = re.compile(r"^(?:devlog-|promo-)?\d{4}-\d{2}-\d{2}-[0-9a-f]{16}$")
 MEDIA_FILES = {"card.png": "image/png", "story.png": "image/png", "reel.mp4": "video/mp4",
-               "ko.png": "image/png", "en.png": "image/png",
+               "ko.png": "image/png", "en.png": "image/png", "dailycut.png": "image/png",
                **{f"slide{i}.png": "image/png" for i in range(1, 11)}}
 
 _lock = threading.Lock()  # 상태 파일 읽고 쓰기(루프 스레드 ↔ 승인 요청)
@@ -143,11 +149,6 @@ def channels() -> list[str]:
 
 def devlog_enabled() -> bool:
     return _flag("SOCIAL_DEVLOG", True)
-
-
-def episode_weekday() -> int:
-    """주간 에피소드 요일(월=0 … 일=6). 그날은 한 줄 일지 대신 에피소드를 올림."""
-    return int(os.environ.get("SOCIAL_EPISODE_WEEKDAY") or 6)
 
 
 def promo_enabled() -> bool:
@@ -293,7 +294,8 @@ def episode_history(now: datetime, days: int = 60) -> list[dict]:
     if not root.exists():
         return out
     cutoff = (now - timedelta(days=days)).strftime("%Y-%m-%d")
-    for p in sorted(root.glob("devlog-*"), reverse=True):
+    for p in sorted(list(root.glob("devlog-*")) + list(root.glob("promo-*")),
+                    key=lambda x: x.name.split("-", 1)[1], reverse=True):  # 예전엔 devlog-(일요일), 지금은 promo-(수요일)
         if not (DIR_RE.match(p.name) and (p / "state.json").exists()):
             continue
         st = json.loads((p / "state.json").read_text(encoding="utf-8"))
@@ -317,8 +319,8 @@ def _used_game_captures(now: datetime, days: int = 14) -> set:
 
 
 def generate_devlog(now: datetime | None = None) -> dict:
-    """개발 일지: 에피소드 요일이면 지난 7일 → 앱 에피소드(캐러셀+글), 아니면 지난 24시간 → Threads 게임 개발 일지.
-    올릴 게 없으면(게임 커밋 없음 등) empty 상태만 남기고 아무것도 안 올림."""
+    """게임 개발 일지: 지난 24시간 게임 저장소에 새 캡처가 있으면 Threads 전→후 한 장.
+    올릴 게 없으면 empty 상태만 남기고 아무것도 안 올림. (앱 에피소드는 수요일 묶음 — generate_promo)"""
     import devlog
     import devlog_card
 
@@ -328,49 +330,57 @@ def generate_devlog(now: datetime | None = None) -> dict:
     existing = load_state(key)
     if existing is not None:
         return existing
-    weekly = now.weekday() == episode_weekday()
-    since, until = devlog.window(now, 7 if weekly else 1)
+    since, until = devlog.window(now, 1)
     groups = devlog.group_by_project(devlog.fetch_commits(since, until))
 
     dirname = f"{key}-{secrets.token_hex(8)}"
     out = media_root() / dirname
     out.mkdir(parents=True, exist_ok=True)
     state = {"kind": "devlog", "key": key, "date": date, "dir": dirname, "generated_at": now.isoformat(),
-             "weekly": weekly, "approved": None, "decided_at": None, "preview_sent": False,
+             "approved": None, "decided_at": None, "preview_sent": False,
              "projects": [{"name": g["name"], "count": g["count"]} for g in groups], "posts": {}}
-    ep = devlog.weekly_episode(groups, since, until, episode_history(now)) if weekly else None
-    game = None if weekly else devlog.game_visual(groups, since, until, now, _used_game_captures(now))
-    if weekly and ep is None or not weekly and game is None:
+    game = devlog.game_visual(groups, since, until, now, _used_game_captures(now))
+    after = devlog.fetch_image(game["repo"], game["after"]) if game else None
+    if after is None:
         state["empty"] = True
-    elif not weekly:  # 게임 개발 일지: 전→후 화면 한 장
-        after = devlog.fetch_image(game["repo"], game["after"])
-        if after is None:
-            state["empty"] = True
-        else:
-            before = devlog.fetch_image(game["repo"], game["before"])
-            (out / "slide1.png").write_bytes(devlog_card.render_game(game, before, after))
-            state.update(game=game, slides=1, devlog_text=game["text"],
-                         posts={c: _new_post() for c in DEVLOG_CHANNELS})
     else:
-        # 그림: 앱 아이콘·대표 화면(스토어 스크린샷), 그 주 캡처(저장소 social/YYYY-MM-DD-*.png)가 있으면 그걸.
-        # 바이브 코딩 기록은 앱 하나가 아니라서 그림 없음
-        repo = ep["repo"]
-        images = {"icon": devlog.fetch_image(repo, ep.get("icon")) if repo else None,
-                  "shot": devlog.fetch_image(repo, ep.get("shot")) if repo else None,
-                  "capture": devlog.fetch_image(repo, devlog.week_capture(repo, since, until)) if repo else None}
-        ep["has"] = {k: v is not None for k, v in images.items()}
-        slides = devlog_card.render_episode(ep, images)
-        for i, png in enumerate(slides, 1):
-            (out / f"slide{i}.png").write_bytes(png)
-        state.update(episode=ep, slides=len(slides), caption=ep["caption"], threads_text=ep["threads"],
-                     posts={c: _new_post() for c in EPISODE_CHANNELS})
+        before = devlog.fetch_image(game["repo"], game["before"])
+        (out / "slide1.png").write_bytes(devlog_card.render_game(game, before, after))
+        state.update(game=game, slides=1, devlog_text=game["text"],
+                     posts={c: _new_post() for c in DEVLOG_CHANNELS})
     with _lock:
         _save_state(state)
     return state
 
 
+def _make_episode(now: datetime, out: Path) -> dict | None:
+    """앱 에피소드(지난 7일 커밋): 슬라이드를 out에 쓰고 상태에 넣을 값을 돌려줌. 소재가 없으면 None."""
+    import devlog
+    import devlog_card
+
+    since, until = devlog.window(now, 7)
+    groups = devlog.group_by_project(devlog.fetch_commits(since, until))
+    ep = devlog.weekly_episode(groups, since, until, episode_history(now))
+    if ep is None:
+        return None
+    # 그림: 앱 아이콘·대표 화면(스토어 스크린샷), 그 주 캡처(저장소 social/YYYY-MM-DD-*.png)가 있으면 그걸.
+    # 바이브 코딩 기록은 앱 하나가 아니라서 그림 없음
+    repo = ep["repo"]
+    images = {"icon": devlog.fetch_image(repo, ep.get("icon")) if repo else None,
+              "shot": devlog.fetch_image(repo, ep.get("shot")) if repo else None,
+              "capture": devlog.fetch_image(repo, devlog.week_capture(repo, since, until)) if repo else None}
+    ep["has"] = {k: v is not None for k, v in images.items()}
+    slides = devlog_card.render_episode(ep, images)
+    for i, png in enumerate(slides, 1):
+        (out / f"slide{i}.png").write_bytes(png)
+    return {"episode": ep, "slides": len(slides), "caption": ep["caption"], "threads_text": ep["threads"]}
+
+
 def generate_promo(now: datetime | None = None) -> dict:
-    """Ripe Weekly 홍보: 한국어·영어 한 장씩(ko.png/en.png) + 캡션·Threads 글. 주마다 예시 세트가 바뀜."""
+    """수요일 묶음: Ripe Weekly 홍보(한국어·영어 한 장씩, ko.png/en.png) + 데일리컷 홍보(dailycut.png)
+    + 앱 에피소드(지난 7일, slideN.png). 주마다 예시 세트가 바뀜. 하나가 실패해도 나머지는 올림."""
+    import dailycut_promo
+    import devlog
     import ripe_promo
 
     now = now or datetime.now(KST)
@@ -391,6 +401,23 @@ def generate_promo(now: datetime | None = None) -> dict:
     state = {"kind": "promo", "key": key, "date": date, "dir": dirname, "generated_at": now.isoformat(),
              "promo": texts, "approved": None, "decided_at": None, "preview_sent": False,
              "posts": {c: _new_post() for c in PROMO_CHANNELS}}
+    try:
+        dc = dailycut_promo.pick(now)
+        (out / "dailycut.png").write_bytes(dailycut_promo.render(devlog.fetch_image(dailycut_promo.REPO, dc["shot"])))
+        state["dailycut"] = {"feature": dc["feature"], "caption": dailycut_promo.caption(dc),
+                             "threads": dailycut_promo.threads_text(dc)}
+        state["posts"].update({c: _new_post() for c in DAILYCUT_CHANNELS})
+    except Exception as e:  # noqa: BLE001 - 데일리컷이 안 돼도 나머지는
+        print(f"[social] 데일리컷 홍보 못 만듦: {type(e).__name__}: {e}")
+    if devlog_enabled():
+        try:
+            ep = _make_episode(now, out)
+        except Exception as e:  # noqa: BLE001
+            ep = None
+            print(f"[social] 앱 에피소드 못 만듦: {type(e).__name__}: {e}")
+        if ep:
+            state.update(ep)
+            state["posts"].update({c: _new_post() for c in EPISODE_CHANNELS})
     with _lock:
         _save_state(state)
     return state
@@ -417,6 +444,7 @@ CHANNEL_FORMAT = {
     "ig_reel": ("Instagram", "인스타 릴스"), "threads": ("Threads", "스레드"),
     "devlog_threads": ("Threads", "스레드"), "episode_ig": ("Instagram", "인스타 피드"),
     "episode_threads": ("Threads", "스레드"),
+    "dailycut_ig": ("Instagram", "인스타 피드"), "dailycut_threads": ("Threads", "스레드"),
 }
 for _l in ("ko", "en"):
     CHANNEL_FORMAT[f"promo_{_l}_ig"] = ("Instagram", "인스타 피드")
@@ -429,10 +457,9 @@ def _about(state: dict) -> str:
     """무엇인지 짧게(제목)."""
     kind = state.get("kind")
     if kind == "promo":
-        return "Ripe Weekly 홍보"
-    if kind == "devlog" and state.get("weekly"):
-        ep = state.get("episode") or {}
-        return f"앱 에피소드 · {ep.get('name') or '바이브 코딩'}({ANGLE_LABELS.get(ep.get('angle'), '')})"
+        return "수요일 묶음"
+    if kind == "devlog" and state.get("weekly"):  # 예전(일요일 에피소드) 상태
+        return "앱 에피소드"
     if kind == "devlog":
         return f"게임 개발 일지 · {(state.get('game') or {}).get('name') or ''}".rstrip(" ·")
     return "이슈팝 오늘의 이슈 TOP5"
@@ -446,8 +473,22 @@ def _summary(plan: list[dict]) -> list[str]:
     out = []
     for (h, m), posts in slots.items():
         langs = sorted({p["lang"] for p in posts if p["lang"]})
-        out.append(f"{h:02d}:{m:02d}  " + " · ".join(p["format"] for p in posts) + (f" ({'/'.join(langs)})" if langs else ""))
+        whats = list(dict.fromkeys(p["what"] for p in posts if p["what"]))
+        out.append(f"{h:02d}:{m:02d}  " + "".join(f"{w} · " for w in whats) + " · ".join(p["format"] for p in posts)
+                   + (f" ({'/'.join(langs)})" if langs else ""))
     return out
+
+
+def _what(state: dict, c: str) -> str | None:
+    """묶음 메일에서 무엇인지(수요일 묶음은 세 가지가 섞여서)."""
+    if c.startswith("promo_"):
+        return "Ripe Weekly"
+    if c.startswith("dailycut_"):
+        return f"데일리컷({(state.get('dailycut') or {}).get('feature', '')})".replace("()", "")
+    if c.startswith("episode_"):
+        ep = state.get("episode") or {}
+        return f"앱 에피소드({ep.get('name') or '바이브 코딩'} · {ANGLE_LABELS.get(ep.get('angle'), '')})".replace(" · )", ")")
+    return None
 
 
 def _post_plan(state: dict) -> list[dict]:
@@ -467,11 +508,13 @@ def _post_plan(state: dict) -> list[dict]:
             files, text = ["story.png"], None
         elif c == "ig_reel":
             files, text = ["reel.mp4"], state.get("caption")
+        elif c.startswith("dailycut_"):
+            files, text = ["dailycut.png"], state["dailycut"]["caption" if c.endswith("_ig") else "threads"]
         else:  # 개발 일지·에피소드
             files = [f"slide{i}.png" for i in range(1, (state.get("slides") or 0) + 1)]
             text = state.get({"devlog_threads": "devlog_text", "episode_ig": "caption"}.get(c, "threads_text"))
         platform, fmt = CHANNEL_FORMAT.get(c, (CHANNEL_LABELS[c], ""))
-        out.append({"channel": c, "time": t[c], "platform": platform, "format": fmt,
+        out.append({"channel": c, "time": t[c], "platform": platform, "format": fmt, "what": _what(state, c),
                     "lang": {"ko": "한국어", "en": "영어"}.get(lang), "files": files, "text": text,
                     "status": state["posts"][c]["status"], "error": state["posts"][c].get("error")})
     return sorted(out, key=lambda x: x["time"])
@@ -504,7 +547,7 @@ def _plan_html(state: dict, with_status: bool = False) -> str:
             html += (f'<div style="border:2px solid #3B3640;border-radius:12px;padding:12px 14px;margin:10px 0;background:#fff">'
                      f'<div><span style="display:inline-block;background:{color};color:#fff;font-weight:700;font-size:13px;'
                      f'padding:3px 9px;border-radius:999px">{escape(p["platform"])}</span> '
-                     f'<b style="font-size:15px">{escape(p["format"])}</b>'
+                     f'<b style="font-size:15px">{escape((p["what"] + " · ") if p["what"] else "")}{escape(p["format"])}</b>'
                      f'{(" · 주제 " + escape(THREADS_TOPICS[p["channel"]])) if p["channel"] in THREADS_TOPICS else ""}'
                      f'{" (글 없음)" if not p["text"] and p["channel"] == "ig_story" else ""}{status}</div>')
             for f in p["files"]:
@@ -793,7 +836,8 @@ def publish_instagram(kind: str, media, caption: str, sleep=time.sleep) -> str:
 
 # Threads 주제 태그(글 하나에 하나). (사용자 요청 2026-11-28)
 THREADS_TOPICS = {"devlog_threads": "게임개발", "episode_threads": "1인개발",
-                  "promo_ko_threads": "자동화", "promo_en_threads": "automation"}
+                  "promo_ko_threads": "자동화", "promo_en_threads": "automation",
+                  "dailycut_threads": "생활정보"}
 
 
 def publish_threads(image: str | None, text: str, sleep=time.sleep, topic: str | None = None) -> str:
@@ -836,6 +880,11 @@ def _publish(channel: str, state: dict) -> str:
         if channel.endswith("_ig"):
             return publish_instagram("image", image, state["promo"][lang]["caption"])
         return publish_threads(image, state["promo"][lang]["threads"], topic=THREADS_TOPICS[channel])
+    if channel.startswith("dailycut_"):
+        image = media_url(state, "dailycut.png")
+        if channel.endswith("_ig"):
+            return publish_instagram("image", image, state["dailycut"]["caption"])
+        return publish_threads(image, state["dailycut"]["threads"], topic=THREADS_TOPICS[channel])
     if channel == "episode_threads":
         return publish_threads(media_url(state, "slide1.png"), state["threads_text"],
                                topic=THREADS_TOPICS[channel])
@@ -853,10 +902,10 @@ def tick(get_issues, now: datetime | None = None) -> list[str]:
     date = now.strftime("%Y-%m-%d")
     did = _run_batch(date, "preview", ISSUEPOP_CHANNELS, lambda: generate(get_issues(), now=now), now, "")
     if devlog_enabled():
-        did += _run_batch(f"devlog-{date}", "devlog_preview", DEVLOG_CHANNELS + EPISODE_CHANNELS,
+        did += _run_batch(f"devlog-{date}", "devlog_preview", DEVLOG_CHANNELS,
                           lambda: generate_devlog(now), now, "devlog_")
     if promo_enabled() and now.weekday() == promo_weekday():
-        did += _run_batch(f"promo-{date}", "promo_preview", PROMO_CHANNELS, lambda: generate_promo(now), now, "promo_")
+        did += _run_batch(f"promo-{date}", "promo_preview", WEEKLY_CHANNELS, lambda: generate_promo(now), now, "promo_")
     return did
 
 

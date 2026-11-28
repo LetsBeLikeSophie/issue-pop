@@ -4,7 +4,7 @@
 - 매일(Threads): **게임 개발 일지 = 화면 위주**. 게임 저장소(APPS의 game=True, SOCIAL_GAME_REPOS로 추가)의
   social/ 폴더에 새 캡처(`YYYY-MM-DD-이름.png|jpg`)가 있는 날만, 바로 앞 캡처와 전→후로 한 장 + 짧은 글.
   화면이 안 바뀐 날은 커밋이 있어도 안 올림. 이미 올린 캡처는 다시 안 씀.
-- 주 1회(인스타 피드 + Threads, SOCIAL_EPISODE_WEEKDAY 기본 일요일): **앱 에피소드 한 장**, 소재에 따라 형식이 다름
+- 주 1회(인스타 피드 + Threads, 수요일 묶음 — social.generate_promo, 21:00): **앱 에피소드 한 장**, 소재에 따라 형식이 다름
     new    이번 주 새로 만든 앱 저장소 → C 개발 일지 메모(3~4줄)
     vibe   바이브 코딩 기록(커밋 20개 이상 + 직전이 story) → D 숫자 한 방
     story  앱 이야기(APPS의 why = 만든 이유 중심, 이번 주 커밋 없어도 가능) → A 앱 색 배경 + 큰 글씨 두 마디

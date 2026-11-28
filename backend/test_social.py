@@ -389,7 +389,7 @@ assert at(20, 0).weekday() == 3
 assert "devlog_generate" not in social.tick(get_issues, at(19, 59))
 assert "devlog_generate" in social.tick(get_issues, at(20, 0))
 dl = social.load_state("devlog-2026-11-26")
-assert dl["slides"] == 1 and list(dl["posts"]) == ["devlog_threads"] and dl["weekly"] is False
+assert dl["slides"] == 1 and list(dl["posts"]) == ["devlog_threads"] and "episode" not in dl
 assert rendered[-1] == ("game", "IMG:SubwayRush:social/2026-11-25-ticket.png", "IMG:SubwayRush:social/2026-11-26-home.jpg")
 assert social.media_file(dl["dir"], "slide1.png").read_bytes() == b"GAME"
 assert fetched[-1][1] - fetched[-1][0] == social.timedelta(days=1)
@@ -405,27 +405,42 @@ assert e["empty"] is True and e["posts"] == {} and e["preview_sent"] is True
 social.decide("devlog-2026-11-27", True)
 assert social.tick(get_issues, at(21, 0, day=27)) == []
 
-# 일요일: 지난 7일 → 앱 에피소드 한 장 → 인스타 피드(이미지) + Threads
+# 일요일도 게임 개발 일지만 — 앱 에피소드는 수요일 묶음으로 옮김(2026-11-29)
 social.tick(get_issues, at(20, 0, day=29))
-w = social.load_state("devlog-2026-11-29")
-assert w["weekly"] and w["slides"] == 1 and set(w["posts"]) == {"episode_ig", "episode_threads"}
+assert "episode" not in social.load_state("devlog-2026-11-29")
+
+# 수요일 묶음(09:00 메일 한 통): Ripe Weekly + 데일리컷 + 앱 에피소드(지난 7일) → 그날 시각별로 게시
+import dailycut_promo  # noqa: E402
+import ripe_promo  # noqa: E402
+
+_real_render, _real_dc = ripe_promo.render, dailycut_promo.render
+ripe_promo.render = lambda lang, s: f"PNG-{lang}".encode()
+dailycut_promo.render = lambda shot: b"DC:" + shot.encode()
+assert at(9, 0, day=18).weekday() == 2
+w = social.generate_promo(at(9, 0, day=18))
+assert w["slides"] == 1 and set(w["posts"]) == set(social.WEEKLY_CHANNELS)
 ep_r, imgs = rendered[-1]
 assert ep_r["angle"] == "story" and ep_r["name"] == "앱줍줍" and imgs["icon"] is None
 assert fetched[-1][1] - fetched[-1][0] == social.timedelta(days=7)
-social.decide("devlog-2026-11-29", True)
-assert sorted(social.tick(get_issues, at(21, 0, day=29))) == ["episode_ig", "episode_threads"]
+assert social.media_file(w["dir"], "dailycut.png").read_bytes().startswith(b"DC:IMG:Dailycut:store/screenshots/")
+assert w["dailycut"]["feature"] and "👾" in w["dailycut"]["threads"] and "http" not in w["dailycut"]["caption"]
+social.decide("promo-2026-11-18", True)
+os.environ["SOCIAL_PROMO"] = "1"
+assert {"dailycut_ig", "dailycut_threads"} <= set(social.tick(get_issues, at(18, 0, day=18)))
+assert {"episode_ig", "episode_threads"} <= set(social.tick(get_issues, at(21, 0, day=18)))
+os.environ["SOCIAL_PROMO"] = "0"
 # 다음 에피소드는 기록을 보고 같은 앱·같은 소재를 피함
-assert social.episode_history(at(20, 0, day=30)) == [{"date": "2026-11-29", "angle": "story", "repo": "Appjupjup"}]
+assert social.episode_history(at(20, 0, day=30)) == [{"date": "2026-11-18", "angle": "story", "repo": "Appjupjup"}]
 
-# 확인 페이지(개발 일지 key도 서명 필요)
-sigw = social.sign("devlog-2026-11-29")
-r = client.get(f"/social/review/devlog-2026-11-29?sig={sigw}")
-assert r.status_code == 200 and "앱 에피소드" in r.text and "slide1.png" in r.text
-assert client.get("/social/review/devlog-2026-11-29?sig=bad").status_code == 404
+# 확인 페이지(묶음 key도 서명 필요): 무엇이 언제 어디에
+sigw = social.sign("promo-2026-11-18")
+r = client.get(f"/social/review/promo-2026-11-18?sig={sigw}")
+assert r.status_code == 200 and "앱 에피소드(앱줍줍 · 만든 이유)" in r.text and "slide1.png" in r.text
+assert "18:00  데일리컷(" in r.text and "dailycut.png" in r.text and "주제 생활정보" in r.text
+assert client.get("/social/review/promo-2026-11-18?sig=bad").status_code == 404
 assert client.get(f"/social/media/{w['dir']}/slide1.png").content == b"PNG1"
 
-# 15) Ripe Weekly 홍보: 수요일 10:00 생성(한국어·영어 한 장씩) → 12:10 한국어, 23:00 영어(인스타 + Threads)
-import ripe_promo  # noqa: E402
+# 15) 수요일 묶음(앱 에피소드 끔): 09:00 생성 → 12:10 Ripe 한국어, 18:00 데일리컷, 23:00 Ripe 영어(인스타 + Threads)
 
 wed = lambda h, m: datetime(2026, 12, 2, h, m, tzinfo=social.KST)  # noqa: E731 - 수요일
 assert wed(10, 0).weekday() == 2
@@ -443,24 +458,24 @@ assert "만들구 이쏘" in ripe_promo.threads_text("ko", ripe_promo.SETS["ko"]
 assert "예시" in ripe_promo.caption("ko", k) and "example" in ripe_promo.caption("en", ripe_promo.SETS["en"][0])
 os.environ["SOCIAL_PROMO"] = "1"
 os.environ["SOCIAL_DEVLOG"] = "0"
-_real_render = ripe_promo.render
-ripe_promo.render = lambda lang, s: f"PNG-{lang}".encode()
 assert not any(x.startswith("promo_") for x in social.tick(get_issues, datetime(2026, 12, 1, 10, 0, tzinfo=social.KST)))
-assert "promo_generate" not in social.tick(get_issues, wed(9, 59))
-assert "promo_generate" in social.tick(get_issues, wed(10, 0))
+assert "promo_generate" not in social.tick(get_issues, wed(8, 59))
+assert "promo_generate" in social.tick(get_issues, wed(9, 0))
 pr = social.load_state("promo-2026-12-02")
-assert pr["kind"] == "promo" and set(pr["posts"]) == set(social.PROMO_CHANNELS)
+assert pr["kind"] == "promo" and set(pr["posts"]) == set(social.PROMO_CHANNELS + social.DAILYCUT_CHANNELS)
 assert social.media_file(pr["dir"], "ko.png").read_bytes() == b"PNG-ko"
 assert social.tick(get_issues, wed(12, 10)) == []  # 승인 전
 social.decide("promo-2026-12-02", True)
 assert sorted(social.tick(get_issues, wed(12, 10))) == ["promo_ko_ig", "promo_ko_threads"]
+assert sorted(social.tick(get_issues, wed(18, 0))) == ["dailycut_ig", "dailycut_threads"]
 assert social.tick(get_issues, wed(22, 59)) == []
 assert sorted(social.tick(get_issues, wed(23, 0))) == ["promo_en_ig", "promo_en_threads"]
 sigp = social.sign("promo-2026-12-02")
 r = client.get(f"/social/review/promo-2026-12-02?sig={sigp}")
 assert r.status_code == 200 and "Ripe Weekly" in r.text and "en.png" in r.text and "ripe.itssophie.dev" not in r.text
-assert "12:10  인스타 피드 · 스레드 (한국어)" in r.text and "23:00  인스타 피드 · 스레드 (영어)" in r.text
-ripe_promo.render = _real_render
+assert "12:10  Ripe Weekly · 인스타 피드 · 스레드 (한국어)" in r.text
+assert "23:00  Ripe Weekly · 인스타 피드 · 스레드 (영어)" in r.text
+ripe_promo.render, dailycut_promo.render = _real_render, _real_dc
 os.environ["SOCIAL_PROMO"] = "0"
 os.environ["SOCIAL_DEVLOG"] = "1"
 
@@ -494,17 +509,17 @@ class FakeSMTP:
 smtplib.SMTP, _real_smtp = FakeSMTP, smtplib.SMTP
 os.environ.update(SOCIAL_PREVIEW_MAIL_TO="threads@example.test", SOCIAL_SMTP_USER="sns@example.test",
                   SOCIAL_SMTP_PASSWORD="app-pw", FEEDBACK_SMTP_USER="feedback@example.test")
-assert social.send_preview_email(social.load_state("devlog-2026-11-29")) is True
+assert social.send_preview_email(social.load_state("promo-2026-11-18")) is True
 assert sent_mail[0] == ("login", "sns@example.test", "app-pw")
 _, frm, to, subj, body, html = sent_mail[1]
-assert frm == "sns@example.test" and to == "threads@example.test" and "앱 에피소드" in subj and "21:00" in subj
-assert "/social/review/devlog-2026-11-29?sig=" in body and "/social/review/devlog-2026-11-29?sig=" in html
-# 메일 한눈에: 목적, 몇 번 올라가는지, 채널(플랫폼·형식)별 그림과 글
-assert "21:00  인스타 피드 · 스레드" in html and "21:00  인스타 피드 · 스레드" in subj
+assert frm == "sns@example.test" and to == "threads@example.test" and "수요일 묶음" in subj and "12:10" in subj
+assert "/social/review/promo-2026-11-18?sig=" in body and "/social/review/promo-2026-11-18?sig=" in html
+# 메일 한눈에: 언제 · 무엇이 · 어디에 (한 줄씩)
+assert "21:00  앱 에피소드(앱줍줍 · 만든 이유) · 인스타 피드 · 스레드" in html and "18:00  데일리컷(" in body
 # 메일엔 '확인하기' 링크 하나만(do= 없음). 그림·글·주제 태그는 열리는 페이지에
 assert "확인하기" in html and "확인하기:" in body and "do=" not in html and "do=" not in body
-assert "slide1.png" not in html and "만든 이유" in subj
-page = social._plan_html(social.load_state("devlog-2026-11-29"))
+assert "slide1.png" not in html
+page = social._plan_html(social.load_state("promo-2026-11-18"))
 assert "주제 1인개발" in page and "slide1.png" in page and "그림은 위와 같음" in page
 # 이슈팝: 08:00 한 번에 피드 + 스토리(스토리는 글 없음)
 sent_mail.clear()
