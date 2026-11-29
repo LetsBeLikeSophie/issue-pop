@@ -76,7 +76,11 @@ CHANNEL_LABELS = {"threads": "Threads", "ig_feed": "Instagram 피드", "ig_story
 PLAY_URL = "https://play.google.com/store/apps/details?id=com.issuepop.issue_pop"
 # 이슈팝은 매일 08:00 인스타 피드 + 스토리만(2026-11-27 사용자 결정). Threads는 게임 개발 일지(화면 바뀐 날)와
 # 주간 앱 에피소드용. 이슈팝 Threads·릴스는 기본으로 끔 — SOCIAL_CHANNELS에 넣으면 다시 켜짐
-DEFAULT_OFF = ("ig_reel", "threads")
+DEFAULT_OFF = ("ig_reel",)
+# Threads는 사용자가 직접 올림(2026-11-30) — 이슈팝·Ripe Weekly·데일리컷은 Threads에 딱 한 번씩만 자동으로.
+# 한 번 올라간 묶음은 그 뒤로 Threads 게시를 만들지 않고, 같은 날 남은 것(Ripe 영어 등)은 건너뜀
+THREADS_ONCE = {"threads": "issuepop", "promo_ko_threads": "ripe", "promo_en_threads": "ripe",
+                "dailycut_threads": "dailycut"}
 DEFAULT_TIMES = ("preview=07:00,threads=08:00,ig_feed=08:00,ig_story=08:00,ig_reel=12:10,"
                  "devlog_preview=20:00,devlog_threads=21:00,"
                  # 수요일 묶음: 09:00 메일 → Ripe 한국어 점심, 데일리컷 18:00, 앱 에피소드 21:00,
@@ -282,11 +286,27 @@ def generate(issues: list[dict], now: datetime | None = None) -> dict:
         "approved": None,  # None=대기, True=승인, False=반려
         "decided_at": None,
         "preview_sent": False,
-        "posts": {c: _new_post() for c in ISSUEPOP_CHANNELS if c in channels()},
+        "posts": {c: _new_post() for c in ISSUEPOP_CHANNELS if c in channels() and not threads_once_done(c)},
     }
     with _lock:
         _save_state(state)
     return state
+
+
+def threads_once_done(channel: str) -> bool:
+    """THREADS_ONCE 채널인데 같은 묶음이 이미 한 번 올라갔으면 True."""
+    group = THREADS_ONCE.get(channel)
+    if group is None:
+        return False
+    same = {c for c, g in THREADS_ONCE.items() if g == group}
+    for f in media_root().glob("*/state.json"):
+        try:
+            posts = json.loads(f.read_text(encoding="utf-8")).get("posts", {})
+        except (OSError, ValueError):
+            continue
+        if any(posts.get(c, {}).get("status") == "posted" for c in same):
+            return True
+    return False
 
 
 def _new_post() -> dict:
@@ -406,13 +426,13 @@ def generate_promo(now: datetime | None = None) -> dict:
                        "threads": ripe_promo.threads_text(lang, s_)}
     state = {"kind": "promo", "key": key, "date": date, "dir": dirname, "generated_at": now.isoformat(),
              "promo": texts, "approved": None, "decided_at": None, "preview_sent": False,
-             "posts": {c: _new_post() for c in PROMO_CHANNELS}}
+             "posts": {c: _new_post() for c in PROMO_CHANNELS if not threads_once_done(c)}}
     try:
         dc = dailycut_promo.pick(now)
         (out / "dailycut.png").write_bytes(dailycut_promo.render(devlog.fetch_image(dailycut_promo.REPO, dc["shot"])))
         state["dailycut"] = {"feature": dc["feature"], "caption": dailycut_promo.caption(dc),
                              "threads": dailycut_promo.threads_text(dc)}
-        state["posts"].update({c: _new_post() for c in DAILYCUT_CHANNELS})
+        state["posts"].update({c: _new_post() for c in DAILYCUT_CHANNELS if not threads_once_done(c)})
     except Exception as e:  # noqa: BLE001 - 데일리컷이 안 돼도 나머지는
         print(f"[social] 데일리컷 홍보 못 만듦: {type(e).__name__}: {e}")
     if devlog_enabled():
@@ -965,6 +985,8 @@ def _run_batch(key: str, preview: str, batch_channels: tuple, make, now: datetim
             continue
         if now > due + timedelta(minutes=late_limit_minutes()):
             post.update(status="skipped", error="게시 시각에서 너무 늦음")
+        elif threads_once_done(c):
+            post.update(status="skipped", error="Threads는 한 번만(이후엔 직접 올림)")
         else:
             try:
                 post["id"] = _publish(c, state)

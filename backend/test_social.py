@@ -29,6 +29,9 @@ import social  # noqa: E402
 import social_card  # noqa: E402
 import social_video  # noqa: E402
 
+_THREADS_ONCE = social.THREADS_ONCE
+social.THREADS_ONCE = {}  # 'Threads 한 번만'은 맨 아래에서 따로 확인
+
 ISSUES = [
     {"keyword": f"키워드{i}", "keywords": [f"키워드{i}"], "category": "사회", "representative_title": f"제목 {i}",
      "outlet_count": 10 - i, "article_count": 30 - i, "articles": [{"title": "x"}]}
@@ -84,15 +87,15 @@ d = social.times()
 assert d["threads"] == d["ig_feed"] == d["ig_story"] == (8, 0) and d["ig_reel"] == (12, 10)
 assert social.PLAY_URL in social.threads_text(ISSUES) and len(social.threads_text(ISSUES)) <= 500
 assert "프로필 링크" in social_card.caption(ISSUES)
-# 기본 채널: 이슈팝은 인스타 피드 + 스토리만(Threads·릴스 꺼짐, 영상도 안 만듦). Threads는 게임 일지·앱 에피소드
-assert "ig_story" in social.channels() and "ig_reel" not in social.channels() and "threads" not in social.channels()
+# 기본 채널: 이슈팝은 인스타 피드 + 스토리 + Threads(한 번만). 릴스 꺼짐(영상도 안 만듦)
+assert "ig_story" in social.channels() and "ig_reel" not in social.channels() and "threads" in social.channels()
 assert "devlog_threads" in social.channels() and "episode_threads" in social.channels()
 social.tick(get_issues, at(7, 0, day=20))
 s20 = social.load_state("2026-11-20")
-assert set(s20["posts"]) == {"ig_feed", "ig_story"} and render_calls == ["card", "story"]
+assert set(s20["posts"]) == {"threads", "ig_feed", "ig_story"} and render_calls == ["card", "story"]
 assert social.media_file(s20["dir"], "story.png") is not None
 social.decide("2026-11-20", True)
-assert sorted(social.tick(get_issues, at(8, 0, day=20))) == ["ig_feed", "ig_story"]
+assert sorted(social.tick(get_issues, at(8, 0, day=20))) == ["ig_feed", "ig_story", "threads"]
 render_calls.clear()
 # 아래 순서 확인은 채널마다 시각이 달라야 쉬워서 예전 일정(+릴스 켬)으로 고정해서 봄
 os.environ["SOCIAL_TIMES"] = "preview=07:00,threads=07:40,ig_feed=08:00,ig_reel=12:10"
@@ -578,4 +581,19 @@ calls.clear()
 assert social.publish_threads(None, "글만", sleep=lambda s: None) == "P1"
 assert calls[0][2]["media_type"] == "TEXT" and "image_url" not in calls[0][2]
 
+# 16) Threads는 한 번씩만(2026-11-30): 이슈팝·Ripe·데일리컷 각각 처음 한 번 올라가면 그 뒤로는 안 만들고 남은 건 건너뜀
+social.THREADS_ONCE = _THREADS_ONCE
+os.environ["SOCIAL_REQUIRE_APPROVAL"] = "0"
+os.environ.pop("SOCIAL_CHANNELS", None)
+assert social.threads_once_done("threads") and social.threads_once_done("promo_en_threads")  # 위에서 이미 올라감
+assert not social.threads_once_done("devlog_threads") and not social.threads_once_done("ig_feed")
+social.tick(get_issues, at(7, 0, day=14))
+s14 = social.load_state("2026-11-14")
+assert "threads" not in s14["posts"] and "ig_feed" in s14["posts"]
+# 이미 만들어진 묶음에 남아 있던 Threads 게시는 시각이 돼도 건너뜀
+s14["posts"]["threads"] = social._new_post()
+social._save_state(s14)
+assert "threads" not in social.tick(get_issues, at(8, 0, day=14))
+assert social.load_state("2026-11-14")["posts"]["threads"]["status"] == "skipped"
+os.environ["SOCIAL_REQUIRE_APPROVAL"] = "1"
 print("ok")
