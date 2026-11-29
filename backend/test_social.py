@@ -16,6 +16,7 @@ os.environ.update(
     SOCIAL_SIGNING_SECRET="test-secret",
     SOCIAL_DRY_RUN="1",
     SOCIAL_REQUIRE_APPROVAL="1",
+    SOCIAL_AUTO_ISSUEPOP="0",  # 이슈팝 자동 게시는 7-1)에서 따로 켜서 확인
     SOCIAL_PUBLIC_BASE="https://api.example.test",
     SOCIAL_DEVLOG="0",  # 개발 일지는 맨 아래 14)에서 따로 켜서 확인
     SOCIAL_PROMO="0",  # Ripe Weekly 홍보는 맨 아래 15)에서 따로 켜서 확인
@@ -143,6 +144,18 @@ assert social.tick(get_issues, at(7, 41, day=27)) == []
 social.tick(get_issues, at(7, 0, day=28))
 assert social.tick(get_issues, at(7, 41, day=28)) == ["threads"]
 os.environ["SOCIAL_REQUIRE_APPROVAL"] = "1"
+
+# 7-1) 이슈팝 자동(기본): 승인 필요 모드여도 이슈팝은 메일 없이 바로 게시. 반려는 여전히 존중
+os.environ["SOCIAL_AUTO_ISSUEPOP"] = "1"
+os.environ["SOCIAL_PREVIEW_MAIL_TO"] = "x@example.test"
+_mail_calls = []
+_real_send = social.send_preview_email
+social.send_preview_email = lambda st: _mail_calls.append(st) or True
+assert "preview_mail" not in social.tick(get_issues, at(7, 0, day=21)) and _mail_calls == []
+assert social.tick(get_issues, at(7, 41, day=21)) == ["threads"]
+social.send_preview_email = _real_send
+os.environ["SOCIAL_AUTO_ISSUEPOP"] = "0"
+os.environ.pop("SOCIAL_PREVIEW_MAIL_TO")
 
 # 8) 서버가 하루 종일 꺼져 있다 저녁에 켜지면 그날은 만들지도 않음
 assert social.tick(get_issues, at(20, 0, day=29)) == []

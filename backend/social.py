@@ -23,6 +23,7 @@ SOCIAL_MEDIA_DIR/<날짜>-<무작위>/ 에 저장하고 GET /social/media/<그 �
   SOCIAL_ENABLED=1            루프를 켬(기본 꺼짐)
   SOCIAL_DRY_RUN=0            실제 API 호출(기본 1 = 호출하지 않고 로그만)
   SOCIAL_REQUIRE_APPROVAL=0   확인 없이 자동 게시(기본 1)
+  SOCIAL_AUTO_ISSUEPOP=0      이슈팝도 메일·승인 받기(기본 1 = 이슈팝만 메일 없이 자동 게시)
   SOCIAL_SIGNING_SECRET       승인 링크 서명 키(없으면 승인 불가 → 승인 필요 모드에선 아무것도 안 올라감)
   SOCIAL_PREVIEW_MAIL_TO      미리보기 받을 주소
   SOCIAL_SMTP_USER/PASSWORD   보내는 Gmail 주소·앱 비밀번호(없으면 FEEDBACK_SMTP_*). 호스트·포트는 FEEDBACK_SMTP_HOST/PORT, 기본 Gmail
@@ -113,6 +114,11 @@ def dry_run() -> bool:
 
 def require_approval() -> bool:
     return _flag("SOCIAL_REQUIRE_APPROVAL", True)
+
+
+def issuepop_auto() -> bool:
+    """이슈팝(앱 화면 사진)은 확인 메일·승인 없이 매일 자동 게시(2026-11-29 사용자 확인 후). 끄려면 0."""
+    return _flag("SOCIAL_AUTO_ISSUEPOP", True)
 
 
 def public_base() -> str:
@@ -900,7 +906,8 @@ def tick(get_issues, now: datetime | None = None) -> list[str]:
     """1분마다 호출. 해야 할 일(생성·메일·게시)을 하고 한 일 목록을 반환."""
     now = now or datetime.now(KST)
     date = now.strftime("%Y-%m-%d")
-    did = _run_batch(date, "preview", ISSUEPOP_CHANNELS, lambda: generate(get_issues(), now=now), now, "")
+    did = _run_batch(date, "preview", ISSUEPOP_CHANNELS, lambda: generate(get_issues(), now=now), now, "",
+                     auto=issuepop_auto())
     if devlog_enabled():
         did += _run_batch(f"devlog-{date}", "devlog_preview", DEVLOG_CHANNELS,
                           lambda: generate_devlog(now), now, "devlog_")
@@ -909,8 +916,10 @@ def tick(get_issues, now: datetime | None = None) -> list[str]:
     return did
 
 
-def _run_batch(key: str, preview: str, batch_channels: tuple, make, now: datetime, tag: str) -> list[str]:
-    """한 묶음(이슈팝 하루치 / 개발 일지 하루치): 생성 → 미리보기 메일 → 승인 확인 → 채널별 시각에 게시."""
+def _run_batch(key: str, preview: str, batch_channels: tuple, make, now: datetime, tag: str,
+               auto: bool = False) -> list[str]:
+    """한 묶음(이슈팝 하루치 / 개발 일지 하루치): 생성 → 미리보기 메일 → 승인 확인 → 채널별 시각에 게시.
+    auto=True면 메일·승인 없이 게시(반려는 확인 페이지에서 여전히 가능)."""
     t = times()
     did: list[str] = []
     if now < _at(now, t[preview]):
@@ -932,7 +941,7 @@ def _run_batch(key: str, preview: str, batch_channels: tuple, make, now: datetim
         _gen_failures.pop(key, None)
         did.append(f"{tag}generate")
     if not state["preview_sent"]:
-        sent = False if state.get("empty") else send_preview_email(state)
+        sent = False if (state.get("empty") or auto) else send_preview_email(state)
         with _lock:
             state = load_state(key)
             state["preview_sent"] = True  # 설정이 없어 못 보낸 경우도 다시 시도하지 않음
@@ -942,7 +951,7 @@ def _run_batch(key: str, preview: str, batch_channels: tuple, make, now: datetim
 
     if state["approved"] is False:
         return did
-    if require_approval() and state["approved"] is not True:
+    if require_approval() and not auto and state["approved"] is not True:
         return did
 
     for c in channels():
